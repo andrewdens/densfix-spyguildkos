@@ -5,14 +5,31 @@ comm:Embed(quiet)
 
 local prefix = 'SGKQuiet'
 local directedOps = { PONG = true, PULL = true, LIST = true }
-local pushInterval = 10 * 60
-local defaultKillMessage = 'KOS kill credited: {target}'
-local killChannels = { off = true, ['local'] = true, say = true, yell = true, party = true, raid = true, guild = true, instance = true }
+local defaultPushMinutes = 10
 local optionsCategory
+local pushTicker
 
-local function killSettings()
+local function settings()
 	DensfixSpyGuildKOSDB = DensfixSpyGuildKOSDB or {}
 	return DensfixSpyGuildKOSDB
+end
+
+local function pushGuildList()
+	if SpyGuildKOSDB and SpyGuildKOSDB.enabled and IsInGuild() then
+		SlashCmdList.SPYGUILDKOS('push')
+	end
+end
+
+local function updatePushTicker()
+	if pushTicker then
+		pushTicker:Cancel()
+		pushTicker = nil
+	end
+
+	local db = settings()
+	if db.scheduledPush ~= false then
+		pushTicker = C_Timer.NewTicker((db.pushMinutes or defaultPushMinutes) * 60, pushGuildList)
+	end
 end
 
 local function registerOptions()
@@ -21,85 +38,57 @@ local function registerOptions()
 	title:SetPoint('TOPLEFT', 16, -16)
 	title:SetText('Densfix SpyGuildKOS')
 
-	local label = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
-	label:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -20)
-	label:SetText('KOS kill announcement channel')
-
-	local dropdown = CreateFrame('DropdownButton', nil, panel, 'WowStyle1DropdownTemplate')
-	dropdown:SetPoint('TOPLEFT', label, 'BOTTOMLEFT', 0, -6)
-	dropdown:SetWidth(180)
-	dropdown:SetupMenu(function(_, root)
-		for _, channel in ipairs({ 'local', 'say', 'yell', 'party', 'raid', 'guild', 'instance', 'off' }) do
-			root:CreateRadio(channel, function()
-				return (killSettings().killChannel or 'local') == channel
-			end, function()
-				killSettings().killChannel = channel
-			end)
-		end
+	local enabled = CreateFrame('CheckButton', nil, panel, 'UICheckButtonTemplate')
+	enabled:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -16)
+	local enabledLabel = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+	enabledLabel:SetPoint('LEFT', enabled, 'RIGHT', 4, 0)
+	enabledLabel:SetText('Automatically push the full KOS list to the guild')
+	enabled:SetScript('OnClick', function(self)
+		settings().scheduledPush = not not self:GetChecked()
+		updatePushTicker()
 	end)
 
-	local messageLabel = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
-	messageLabel:SetPoint('TOPLEFT', dropdown, 'BOTTOMLEFT', 0, -18)
-	messageLabel:SetText('Announcement text ({target} inserts the enemy name)')
+	local label = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+	label:SetPoint('TOPLEFT', enabled, 'BOTTOMLEFT', 4, -12)
+	label:SetText('Push interval in minutes')
 
-	local message = CreateFrame('EditBox', nil, panel, 'InputBoxTemplate')
-	message:SetSize(360, 24)
-	message:SetPoint('TOPLEFT', messageLabel, 'BOTTOMLEFT', 5, -6)
-	message:SetAutoFocus(false)
+	local interval = CreateFrame('EditBox', nil, panel, 'InputBoxTemplate')
+	interval:SetSize(60, 24)
+	interval:SetPoint('TOPLEFT', label, 'BOTTOMLEFT', 5, -6)
+	interval:SetAutoFocus(false)
+	interval:SetNumeric(true)
+	interval:SetMaxLetters(4)
 
 	local save = CreateFrame('Button', nil, panel, 'UIPanelButtonTemplate')
 	save:SetSize(100, 24)
-	save:SetPoint('TOPLEFT', message, 'BOTTOMLEFT', -5, -10)
-	save:SetText('Save Text')
-	local function refresh()
-		local settings = killSettings()
-		dropdown:GenerateMenu()
-		message:SetText(settings.killMessage or defaultKillMessage)
+	save:SetPoint('LEFT', interval, 'RIGHT', 8, 0)
+	save:SetText('Save Interval')
+	local function refreshInterval()
+		interval:SetText(tostring(settings().pushMinutes or defaultPushMinutes))
+		interval:ClearFocus()
 	end
-	local function saveMessage()
-		local value = strtrim(message:GetText())
-		if value ~= '' then killSettings().killMessage = value end
-		message:SetText(killSettings().killMessage or defaultKillMessage)
-		message:ClearFocus()
+	local function saveInterval()
+		local minutes = interval:GetNumber()
+		if minutes >= 1 and minutes ~= (settings().pushMinutes or defaultPushMinutes) then
+			settings().pushMinutes = minutes
+			updatePushTicker()
+		end
+		refreshInterval()
 	end
-	save:SetScript('OnClick', saveMessage)
-	message:SetScript('OnEnterPressed', saveMessage)
-	message:SetScript('OnEscapePressed', function()
-		message:SetText(killSettings().killMessage or defaultKillMessage)
-		message:ClearFocus()
+	save:SetScript('OnClick', saveInterval)
+	interval:SetScript('OnEnterPressed', saveInterval)
+	interval:SetScript('OnEscapePressed', refreshInterval)
+	panel:SetScript('OnShow', function()
+		enabled:SetChecked(settings().scheduledPush ~= false)
+		refreshInterval()
 	end)
-	panel:SetScript('OnShow', refresh)
 	optionsCategory = Settings.RegisterCanvasLayoutCategory(panel, 'Densfix SpyGuildKOS')
 	Settings.RegisterAddOnCategory(optionsCategory)
 end
 
 SLASH_DENSFIXKOS1 = '/dfkos'
-SlashCmdList.DENSFIXKOS = function(input)
-	local command, value = strtrim(input):match('^(%S*)%s*(.*)$')
-	local settings = killSettings()
-	if command == 'options' and optionsCategory then
-		Settings.OpenToCategory(optionsCategory:GetID())
-	elseif command == 'channel' and killChannels[value:lower()] then
-		settings.killChannel = value:lower()
-		print('KOS announcement channel set to ' .. settings.killChannel .. '.')
-	elseif command == 'message' and value ~= '' then
-		settings.killMessage = value
-		print('KOS announcement message saved. Use {target} for the enemy name.')
-	elseif command == 'reset' and value == '' then
-		settings.killChannel, settings.killMessage = nil, nil
-		print('KOS announcement settings reset.')
-	else
-		print('KOS announcement channel: ' .. (settings.killChannel or 'local'))
-		print('KOS announcement message: ' .. (settings.killMessage or defaultKillMessage))
-		print('/dfkos channel off|local|say|yell|party|raid|guild|instance')
-		print('/dfkos message <text with {target}>, /dfkos options, or /dfkos reset')
-	end
-end
-
-local function pushGuildList()
-	if SpyGuildKOSDB and SpyGuildKOSDB.enabled and IsInGuild() then
-		SlashCmdList.SPYGUILDKOS('push')
-	end
+SlashCmdList.DENSFIXKOS = function()
+	if optionsCategory then Settings.OpenToCategory(optionsCategory:GetID()) end
 end
 
 local function sendDirected(payload, target, priority)
@@ -121,29 +110,6 @@ local function nameKey(name)
 		return name .. '-' .. realm
 	end
 	return name
-end
-
-function _G.DensfixSpyGuildKOS_OnKill(name)
-	local db = _G.SpyPerCharDB
-	local kos = db and db.KOSData
-	if not kos or not (kos[name] or kos[nameKey(name)]) then return end
-
-	local settings = killSettings()
-	local channel = settings.killChannel or 'local'
-	if channel == 'off' then return end
-	local message = (settings.killMessage or defaultKillMessage):gsub('{target}', function() return name end)
-	if channel == 'local' then
-		print(message)
-		return
-	end
-
-	if channel == 'guild' and not IsInGuild() then return end
-	if channel == 'party' and not IsInGroup() then return end
-	if channel == 'raid' and not IsInRaid() then return end
-	if channel == 'instance' and not IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return end
-
-	local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
-	if send then send(message, channel == 'instance' and 'INSTANCE_CHAT' or channel:upper()) end
 end
 
 local function isRecipient(target)
@@ -200,7 +166,7 @@ local function install()
 				return send(self, channel, message, distribution, target, priority, ...)
 			end
 			register(receive)
-			C_Timer.NewTicker(pushInterval, pushGuildList)
+			updatePushTicker()
 			return
 		end
 	end
@@ -209,6 +175,6 @@ end
 local events = CreateFrame('Frame')
 events:RegisterEvent('PLAYER_LOGIN')
 events:SetScript('OnEvent', function()
-	if Settings and Settings.RegisterCanvasLayoutCategory then registerOptions() end
 	C_Timer.After(0, install)
+	if Settings and Settings.RegisterCanvasLayoutCategory then registerOptions() end
 end)

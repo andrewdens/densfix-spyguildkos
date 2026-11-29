@@ -1,6 +1,6 @@
 # densfix - SpyGuildKOS
 
-Quiet Sync 1.0.7 is a World of Warcraft companion for SpyGuildKOS. It routes outgoing sync replies over the hidden guild addon channel so a guildmate signing out during sync cannot cause your client to report “No player named…” for that reply.
+Quiet Sync 1.0.8 is a World of Warcraft companion for SpyGuildKOS. It routes outgoing sync replies over the hidden guild addon channel so a guildmate signing out during sync cannot cause your client to report “No player named…” for that reply.
 
 ## Installation
 
@@ -24,7 +24,9 @@ A full-list reply becomes a guild-wide broadcast. It can include KOS entries, de
 
 ## Scheduled catch-up
 
-Quiet Sync runs the base addon's `/spykos push` every 10 minutes while your client is logged in, you are in a guild, and SpyGuildKOS sync is enabled. The first scheduled push is 10 minutes after login or `/reload`. Each push sends the full list over the guild addon channel. The patched SpyGuildKOS on the sending client omits the local success message for both scheduled and manual pushes. Guildmates who missed updates can catch up on the next push they receive while online with auto-apply enabled, including guildmates who only have the base addon. Each client running Quiet Sync 1.0.4 runs its own timer.
+Open **Options ? AddOns ? Densfix SpyGuildKOS** or run `/dfkos` to enable or disable automatic full-list pushes and set the interval in minutes. The default is on every 10 minutes. Saving a different interval or enabling automatic pushes starts a fresh countdown.
+
+The timer runs on each client with the companion. It calls `/spykos push` while you are logged in, in a guild, and sync is enabled. The patched SpyGuildKOS on the sending client omits the local success message. Guildmates who missed updates can catch up on the next broadcast they receive while online with auto-apply enabled, including guildmates who only have the base addon.
 
 ## Syncing with guildmates who only have SpyGuildKOS
 
@@ -32,19 +34,6 @@ Quiet Sync runs the base addon's `/spykos push` every 10 minutes while your clie
 - **You can receive their data.** Their normal incremental updates and `/spykos push` broadcasts still reach you. The base addon's original receive handler also continues to accept incoming sync whispers.
 - **Automatic requests have a compatibility limit.** During normal sync, SpyGuildKOS compares the list count and newest change timestamp advertised in `HELLO`. When your client has the newer state and prepares a full-list reply, Quiet Sync broadcasts it. When your client needs a newer list, it sends an addressed `PULL` that requires the companion on the other end. A guildmate with only the base addon can send the newer list using `/spykos push`.
 - **Each installation controls its own outgoing traffic.** A guildmate running the base addon by itself can still send sync whispers from their client.
-
-## KOS kill credit
-
-When SpyGuildKOS records a new world-PvP kill credit for a player marked KOS in your Spy list, Quiet Sync announces it in the chat you select. The default is local chat with the message `KOS kill credited: {target}`. Duplicate reports for the same recorded kill and incoming guild score updates do not generate announcements. The feature requires the densfix hook in SpyGuildKOS's `KillCredit.lua`.
-
-Open **Options → AddOns → Densfix SpyGuildKOS** or run `/dfkos options`. Select a channel from the dropdown and use **Save Text** to apply your message.
-
-- `/dfkos` shows your current settings.
-- `/dfkos channel guild` switches to guild chat. Choices are `off`, `local`, `say`, `yell`, `party`, `raid`, `guild`, and `instance`.
-- `/dfkos message Avenged! {target} is down.` changes the text. The addon replaces `{target}` with the enemy's name.
-- `/dfkos reset` restores the local channel and default text.
-
-Settings persist across sessions. Group and guild announcements are skipped when you lack the corresponding membership. The game client controls whether automated chat is allowed in a given channel.
 
 ## Implementation
 
