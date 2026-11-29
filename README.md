@@ -1,6 +1,6 @@
 # densfix - SpyGuildKOS
 
-Quiet Sync 1.0.8 is a World of Warcraft companion for SpyGuildKOS. It routes outgoing sync replies over the hidden guild addon channel so a guildmate signing out during sync cannot cause your client to report “No player named…” for that reply.
+Quiet Sync 1.0.9 is a World of Warcraft companion for SpyGuildKOS. It routes outgoing sync replies over the hidden guild addon channel so a guildmate signing out during sync cannot cause your client to report “No player named…” for that reply.
 
 ## Installation
 
@@ -34,6 +34,10 @@ The timer runs on each client with the companion. It calls `/spykos push` while 
 - **You can receive their data.** Their normal incremental updates and `/spykos push` broadcasts still reach you. The base addon's original receive handler also continues to accept incoming sync whispers.
 - **Automatic requests have a compatibility limit.** During normal sync, SpyGuildKOS compares the list count and newest change timestamp advertised in `HELLO`. When your client has the newer state and prepares a full-list reply, Quiet Sync broadcasts it. When your client needs a newer list, it sends an addressed `PULL` that requires the companion on the other end. A guildmate with only the base addon can send the newer list using `/spykos push`.
 - **Each installation controls its own outgoing traffic.** A guildmate running the base addon by itself can still send sync whispers from their client.
+
+## Sync and sound settings
+
+The Densfix pane also controls SpyGuildKOS guild sync, auto-apply, local sync notices, and participation credit. Under **Spy alerts**, you can enable alert sounds, limit sounds to KOS alerts, choose the sound output, and toggle warnings for KOS players and their guildmates. These controls edit the same settings used by SpyGuildKOS and your active Spy profile.
 
 ## Implementation
 

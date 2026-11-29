@@ -32,6 +32,14 @@ local function updatePushTicker()
 	end
 end
 
+local function syncSettings()
+	return SpyGuildKOSDB
+end
+
+local function spyProfile()
+	return Spy and Spy.db and Spy.db.profile
+end
+
 local function registerOptions()
 	local panel = CreateFrame('Frame')
 	local title = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormalLarge')
@@ -78,9 +86,66 @@ local function registerOptions()
 	save:SetScript('OnClick', saveInterval)
 	interval:SetScript('OnEnterPressed', saveInterval)
 	interval:SetScript('OnEscapePressed', refreshInterval)
+
+	local optionChecks = {}
+	local function addCheckbox(anchor, text, getSettings, key)
+		local check = CreateFrame('CheckButton', nil, panel, 'UICheckButtonTemplate')
+		check:SetPoint('TOPLEFT', anchor, 'BOTTOMLEFT', 0, -2)
+		local caption = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+		caption:SetPoint('LEFT', check, 'RIGHT', 4, 0)
+		caption:SetText(text)
+		check:SetScript('OnClick', function(self)
+			local db = getSettings()
+			if db then db[key] = not not self:GetChecked() end
+		end)
+		optionChecks[#optionChecks + 1] = function()
+			local db = getSettings()
+			check:SetEnabled(db ~= nil)
+			check:SetChecked(db and db[key])
+		end
+		return check
+	end
+
+	local syncLabel = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+	syncLabel:SetPoint('TOPLEFT', interval, 'BOTTOMLEFT', -5, -18)
+	syncLabel:SetText('SpyGuildKOS')
+	local sync = addCheckbox(syncLabel, 'Enable guild sync', syncSettings, 'enabled')
+	local auto = addCheckbox(sync, 'Auto-apply incoming changes', syncSettings, 'autoApply')
+	local announce = addCheckbox(auto, 'Show sync notices in local chat', syncSettings, 'announce')
+	local credit = addCheckbox(announce, 'Credit kills by participation', syncSettings, 'killCredit')
+
+	local soundLabel = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+	soundLabel:SetPoint('TOPLEFT', credit, 'BOTTOMLEFT', 0, -14)
+	soundLabel:SetText('Spy alerts')
+	local sound = addCheckbox(soundLabel, 'Enable alert sounds', spyProfile, 'EnableSound')
+	local onlyKOS = addCheckbox(sound, 'Play sounds only for KOS alerts', spyProfile, 'OnlySoundKoS')
+	local warn = addCheckbox(onlyKOS, 'Warn about KOS players', spyProfile, 'WarnOnKOS')
+	local warnGuild = addCheckbox(warn, 'Warn about KOS guild members', spyProfile, 'WarnOnKOSGuild')
+
+	local soundChannelLabel = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
+	soundChannelLabel:SetPoint('TOPLEFT', warnGuild, 'BOTTOMLEFT', 4, -6)
+	soundChannelLabel:SetText('Sound output')
+	local soundChannel = CreateFrame('DropdownButton', nil, panel, 'WowStyle1DropdownTemplate')
+	soundChannel:SetPoint('LEFT', soundChannelLabel, 'RIGHT', 8, 0)
+	soundChannel:SetWidth(150)
+	soundChannel:SetupMenu(function(_, root)
+		for _, channel in ipairs({ 'Master', 'SFX', 'Music', 'Ambience' }) do
+			root:CreateRadio(channel, function()
+				local profile = spyProfile()
+				return profile and profile.SoundChannel == channel
+			end, function()
+				local profile = spyProfile()
+				if profile then profile.SoundChannel = channel end
+			end)
+		end
+	end)
+
 	panel:SetScript('OnShow', function()
 		enabled:SetChecked(settings().scheduledPush ~= false)
 		refreshInterval()
+		for _, refresh in ipairs(optionChecks) do refresh() end
+		soundChannel:SetEnabled(spyProfile() ~= nil)
+		soundChannel:GenerateMenu()
 	end)
 	optionsCategory = Settings.RegisterCanvasLayoutCategory(panel, 'Densfix SpyGuildKOS')
 	Settings.RegisterAddOnCategory(optionsCategory)
