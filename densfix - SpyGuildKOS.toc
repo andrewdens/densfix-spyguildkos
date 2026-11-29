@@ -1,0 +1,7 @@
+## Interface: 16001, 20506
+## Title: densfix - SpyGuildKOS
+## Notes: Quiet Sync companion for Spy Guild KOS Sync.
+## Dependencies: SpyGuildKOS
+## Version: 1.0.4
+
+QuietSync.lua
