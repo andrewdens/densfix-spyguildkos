@@ -9,7 +9,7 @@ local pushInterval = 10 * 60
 
 local function pushGuildList()
 	if SpyGuildKOSDB and SpyGuildKOSDB.enabled and IsInGuild() then
-		SlashCmdList.SPYGUILDKOS('push', true)
+		SlashCmdList.SPYGUILDKOS('push')
 	end
 end
 

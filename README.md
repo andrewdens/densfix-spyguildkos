@@ -24,7 +24,7 @@ A full-list reply becomes a guild-wide broadcast. It can include KOS entries, de
 
 ## Scheduled catch-up
 
-Quiet Sync runs the base addon's `/spykos push` every 10 minutes while your client is logged in, you are in a guild, and SpyGuildKOS sync is enabled. The first scheduled push is 10 minutes after login or `/reload`. Each push sends the full list over the guild addon channel. With the updated SpyGuildKOS on the sending client, scheduled pushes skip the local chat confirmation. Guildmates who missed updates can catch up on the next push they receive while online with auto-apply enabled, including guildmates who only have the base addon. Each client running Quiet Sync 1.0.4 runs its own timer.
+Quiet Sync runs the base addon's `/spykos push` every 10 minutes while your client is logged in, you are in a guild, and SpyGuildKOS sync is enabled. The first scheduled push is 10 minutes after login or `/reload`. Each push sends the full list over the guild addon channel. The patched SpyGuildKOS on the sending client omits the local success message for both scheduled and manual pushes. Guildmates who missed updates can catch up on the next push they receive while online with auto-apply enabled, including guildmates who only have the base addon. Each client running Quiet Sync 1.0.4 runs its own timer.
 
 ## Syncing with guildmates who only have SpyGuildKOS
 
