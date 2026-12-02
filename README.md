@@ -35,10 +35,6 @@ The timer runs on each client with the companion. It calls `/spykos push` while 
 - **Automatic requests have a compatibility limit.** During normal sync, SpyGuildKOS compares the list count and newest change timestamp advertised in `HELLO`. When your client has the newer state and prepares a full-list reply, Quiet Sync broadcasts it. When your client needs a newer list, it sends an addressed `PULL` that requires the companion on the other end. A guildmate with only the base addon can send the newer list using `/spykos push`.
 - **Each installation controls its own outgoing traffic.** A guildmate running the base addon by itself can still send sync whispers from their client.
 
-## Sync and sound settings
-
-The Densfix pane also controls SpyGuildKOS guild sync, auto-apply, local sync notices, and participation credit. Under **Spy alerts**, you can enable alert sounds, limit sounds to KOS alerts, choose the sound output, and toggle warnings for KOS players and their guildmates. These controls edit the same settings used by SpyGuildKOS and your active Spy profile.
-
 ## Implementation
 
 After `PLAYER_LOGIN`, Quiet Sync schedules a zero-delay callback to locate the registered `SpyGuildKOS` AceComm listener and wrap that instance's `SendCommMessage` method. The wrapper intercepts only outgoing whispers on the `SpyGuildKOS` prefix. If it cannot find a matching listener using AceComm's send method, it leaves the base addon running without the wrapper.
