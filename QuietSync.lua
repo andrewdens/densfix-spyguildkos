@@ -88,7 +88,13 @@ local function registerOptions()
 end
 
 SLASH_DENSFIXKOS1 = '/dfkos'
-SlashCmdList.DENSFIXKOS = function()
+SlashCmdList.DENSFIXKOS = function(command)
+	if strtrim(command or '') == 'debug' then
+		local db = settings()
+		db.syncDiagnostics = not db.syncDiagnostics
+		print('Densfix KOS diagnostics ' .. (db.syncDiagnostics and 'on' or 'off'))
+		return
+	end
 	if optionsCategory then Settings.OpenToCategory(optionsCategory:GetID()) end
 end
 
@@ -123,6 +129,76 @@ local function isRecipient(target)
 	end
 	if issecretvalue and issecretvalue(name) then return false end
 	return type(name) == 'string' and nameKey(target) == nameKey(name)
+end
+
+local function receiveList(receive, channel, message, distribution, sender)
+	local db, spy = SpyGuildKOSDB, SpyPerCharDB
+	if not db or not spy or not db.autoApply then
+		return receive(channel, message, distribution, sender)
+	end
+
+	local ok, payload = serializer:Deserialize(message)
+	if not ok or type(payload) ~= 'table' or payload.op ~= 'LIST' then
+		return receive(channel, message, distribution, sender)
+	end
+
+	local function applyQuietly()
+		local announce = db.announce
+		db.announce = false
+		local success, err = pcall(receive, channel, message, distribution, sender)
+		db.announce = announce
+		if not success then error(err, 0) end
+	end
+	if not settings().syncDiagnostics then return applyQuietly() end
+
+	local watched = {}
+	local function watch(kind, name, incoming, read)
+		if type(name) ~= 'string' or type(incoming) ~= 'number' then return end
+		watched[#watched + 1] = {
+			kind = kind, name = name, incoming = incoming, read = read, before = read(name),
+		}
+	end
+	local function kosStamp(name)
+		return spy.KOSData and spy.KOSData[name]
+	end
+	local function reasonStamp(name)
+		return db.reasonsAt and db.reasonsAt[name]
+	end
+	for _, entry in pairs(type(payload.entries) == 'table' and payload.entries or {}) do
+		if type(entry) == 'table' then
+			watch('KOS entry', entry.name, entry.added, kosStamp)
+			watch('KOS reasons', entry.name, entry.reasonsAt, reasonStamp)
+		end
+	end
+	for _, entry in pairs(type(payload.tombs) == 'table' and payload.tombs or {}) do
+		if type(entry) == 'table' then
+			watch('KOS removal', entry.name, entry.removed, kosStamp)
+		end
+	end
+	local function watchRules(kind, incoming, field)
+		if type(incoming) ~= 'table' then return end
+		local function stamp(name)
+			local row = db[field] and db[field][name]
+			return row and row.at
+		end
+		for name, row in pairs(incoming) do
+			if type(row) == 'table' then watch(kind, name, row.at, stamp) end
+		end
+	end
+	watchRules('Guild rule', payload.rules, 'guildKOS')
+	watchRules('Guild exemption', payload.exempt, 'guildExempt')
+
+	local received = db.received or 0
+	applyQuietly()
+	if (db.received or 0) <= received then return end
+
+	for _, row in ipairs(watched) do
+		local after = row.read(row.name)
+		if row.before ~= after then
+			print(('Densfix KOS [%s] %s %s (local %s -> %s, incoming %s)'):format(
+				sender, row.kind, row.name, tostring(row.before), tostring(after), tostring(row.incoming)))
+		end
+	end
 end
 
 local function register(receive)
@@ -166,7 +242,11 @@ local function install()
 				end
 				return send(self, channel, message, distribution, target, priority, ...)
 			end
-			register(receive)
+			local function receiveWithDiagnostics(...)
+				return receiveList(receive, ...)
+			end
+			sync:RegisterComm('SpyGuildKOS', receiveWithDiagnostics)
+			register(receiveWithDiagnostics)
 			updatePushTicker()
 			return
 		end
