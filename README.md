@@ -1,6 +1,6 @@
 # densfix - SpyGuildKOS
 
-densfix - SpyGuildKOS 1.0.10 is a World of Warcraft companion for SpyGuildKOS. It routes outgoing sync replies over the hidden guild addon channel so a guildmate signing out during sync cannot cause your client to report “No player named…” for that reply.
+densfix - SpyGuildKOS 1.0.11 is a World of Warcraft companion for SpyGuildKOS. It routes outgoing sync replies over the hidden guild addon channel so a guildmate signing out during sync cannot cause your client to report “No player named…” for that reply.
 
 ## Installation
 

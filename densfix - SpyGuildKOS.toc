@@ -2,7 +2,7 @@
 ## Title: densfix - SpyGuildKOS
 ## Notes: Quiet Sync companion for Spy Guild KOS Sync.
 ## Dependencies: SpyGuildKOS
-## Version: 1.0.10
+## Version: 1.0.11
 ## SavedVariables: DensfixSpyGuildKOSDB
 
 QuietSync.lua
