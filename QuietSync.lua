@@ -16,7 +16,14 @@ end
 
 local function pushGuildList()
 	if SpyGuildKOSDB and SpyGuildKOSDB.enabled and IsInGuild() then
-		SlashCmdList.SPYGUILDKOS('push')
+		local originalPrint = _G.print
+		_G.print = function(message, ...)
+			if message == '|cff1784d1SpyKOS|r Pushed the full list to the guild.' then return end
+			return originalPrint(message, ...)
+		end
+		local success, err = pcall(SlashCmdList.SPYGUILDKOS, 'push')
+		_G.print = originalPrint
+		if not success then error(err, 0) end
 	end
 end
 

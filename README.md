@@ -1,6 +1,6 @@
 # densfix - SpyGuildKOS
 
-densfix - SpyGuildKOS 1.0.11 is a World of Warcraft companion for SpyGuildKOS. It routes outgoing sync replies over the hidden guild addon channel so a guildmate signing out during sync cannot cause your client to report “No player named…” for that reply.
+densfix - SpyGuildKOS 1.0.12 is a World of Warcraft companion for SpyGuildKOS. It routes outgoing sync replies over the hidden guild addon channel so a guildmate signing out during sync cannot cause your client to report “No player named…” for that reply.
 
 ## Installation
 
@@ -26,7 +26,7 @@ A full-list reply becomes a guild-wide broadcast. It can include KOS entries, de
 
 Open **Options ? AddOns ? Densfix SpyGuildKOS** or run `/dfkos` to enable or disable automatic full-list pushes and set the interval in minutes. The default is on every 10 minutes. Saving a different interval or enabling automatic pushes starts a fresh countdown.
 
-The timer runs on each client with the companion. It calls `/spykos push` while you are logged in, in a guild, and sync is enabled. The patched SpyGuildKOS on the sending client omits the local success message. Guildmates who missed updates can catch up on the next broadcast they receive while online with auto-apply enabled, including guildmates who only have the base addon.
+The timer runs on each client with the companion. It calls `/spykos push` while you are logged in, in a guild, and sync is enabled. The companion suppresses the local success message for scheduled pushes. Manual pushes still print a confirmation. Guildmates who missed updates can catch up on the next broadcast they receive while online with auto-apply enabled, including guildmates who only have the base addon.
 
 ## Syncing with guildmates who only have SpyGuildKOS
 
