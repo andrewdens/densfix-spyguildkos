@@ -1,44 +1,42 @@
-# densfix - SpyGuildKOS
+# densfix – SpyGuildKOS
 
-densfix - SpyGuildKOS 1.0.12 is a World of Warcraft companion for SpyGuildKOS. It routes outgoing sync replies over the hidden guild addon channel so a guildmate signing out during sync cannot cause your client to report “No player named…” for that reply.
+A World of Warcraft companion add-on for **SpyGuildKOS**. It routes sync replies through the guild addon channel so responses are not lost when a guildmate logs out.
+
+## Requirements
+
+- [Spy](https://www.curseforge.com/wow/addons/spy)
+- [SpyGuildKOS](https://www.curseforge.com/wow/addons/spy-guild-kos)
+- The companion add-on enabled in WoW
 
 ## Installation
 
-1. Install and enable Spy and SpyGuildKOS.
-2. Put the `densfix - SpyGuildKOS` folder in your client's `Interface/AddOns` directory, alongside those addons. Keep the TOC and `QuietSync.lua` directly inside the folder.
-3. Enable the companion in the AddOns list and use `/reload` if you're already logged in.
+1. Install and enable **Spy** and **SpyGuildKOS**.
+2. Download this repository and extract the folder as `densfix - SpyGuildKOS`.
+3. Place it in `Interface/AddOns/densfix - SpyGuildKOS`.
+4. Keep `densfix - SpyGuildKOS.toc` and `QuietSync.lua` in the folder.
+5. Enable **densfix – SpyGuildKOS** in the AddOns list.
 
-The TOC declares interface versions `16001` and `20506` and loads SpyGuildKOS as a dependency. Guild membership and the base addon's sync settings still apply. Run `/spykos` to check your settings. The `/spykos auto` command toggles whether incoming lists and changes are applied.
+The add-on declares interface versions `16001` and `20506` and loads `SpyGuildKOS` as a dependency.
 
-## Outgoing messages
+## Scheduled Sync
 
-| SpyGuildKOS message | What the companion sends | Who can process it |
-| --- | --- | --- |
-| `LIST` full-list reply originally destined for one player | The original payload on the normal `SpyGuildKOS` guild addon channel | Any guildmate running a compatible SpyGuildKOS version with auto-apply enabled |
-| `PULL` request for a newer list | An addressed message on the companion's guild addon channel | The named guildmate with densfix - SpyGuildKOS 1.0.2 or newer |
-| `PONG` reply to `/spykos test` | An addressed message on the companion's guild addon channel | The named guildmate with densfix - SpyGuildKOS installed |
-| Existing guild addon traffic, including `HELLO`, `PING`, incremental changes, and `/spykos push` | The original message on the original channel | The same clients as in base SpyGuildKOS |
-| Malformed or unrecognized `SpyGuildKOS` whisper | Dropped | None |
+Open **Options > AddOns > Densfix SpyGuildKOS** or run `/dfkos` to:
 
-A full-list reply becomes a guild-wide broadcast. It can include KOS entries, deletion records, guild KOS rules, and exemptions. Guildmates' copies of SpyGuildKOS merge the data using their usual rules. The traffic does not appear as text in guild chat.
+- Enable or disable scheduled full-list pushes
+- Set the push interval
 
-## Scheduled catch-up
+The default is every 10 minutes. Each client with the companion can push the current SpyGuildKOS list while in a guild and sync is enabled.
 
-Open **Options ? AddOns ? Densfix SpyGuildKOS** or run `/dfkos` to enable or disable automatic full-list pushes and set the interval in minutes. The default is on every 10 minutes. Saving a different interval or enabling automatic pushes starts a fresh countdown.
+## How It Works
 
-The timer runs on each client with the companion. It calls `/spykos push` while you are logged in, in a guild, and sync is enabled. The companion suppresses the local success message for scheduled pushes. Manual pushes still print a confirmation. Guildmates who missed updates can catch up on the next broadcast they receive while online with auto-apply enabled, including guildmates who only have the base addon.
+- Full-list replies are broadcast to the guild instead of sent only to the requesting player.
+- Guild KOS entries, removals, rules, and exemptions remain compatible with normal SpyGuildKOS sync handling.
+- `PULL` and `PONG` requests are sent to their intended guildmate through a hidden guild addon channel.
+- Existing guild sync traffic, including incremental updates and `/spykos push`, continues using the normal SpyGuildKOS channel.
+- Guildmates with only SpyGuildKOS can receive broadcasts and incremental updates. Automatic addressed requests require the companion on the responding client.
 
-## Syncing with guildmates who only have SpyGuildKOS
+Run `/dfkos debug` to enable or disable sync diagnostics.
 
-- **They can receive your data.** They can apply your full-list broadcasts and normal incremental updates. Use `/spykos push` to broadcast your current list on demand.
-- **You can receive their data.** Their normal incremental updates and `/spykos push` broadcasts still reach you. The base addon's original receive handler also continues to accept incoming sync whispers.
-- **Automatic requests have a compatibility limit.** During normal sync, SpyGuildKOS compares the list count and newest change timestamp advertised in `HELLO`. When your client has the newer state and prepares a full-list reply, densfix - SpyGuildKOS broadcasts it. When your client needs a newer list, it sends an addressed `PULL` that requires the companion on the other end. A guildmate with only the base addon can send the newer list using `/spykos push`.
-- **Each installation controls its own outgoing traffic.** A guildmate running the base addon by itself can still send sync whispers from their client.
+## License
 
-## Implementation
-
-After `PLAYER_LOGIN`, densfix - SpyGuildKOS schedules a zero-delay callback to locate the registered `SpyGuildKOS` AceComm listener and wrap that instance's `SendCommMessage` method. The wrapper intercepts only outgoing whispers on the `SpyGuildKOS` prefix. If it cannot find a matching listener using AceComm's send method, it leaves the base addon running without the wrapper.
-
-For an addressed message, the companion uses AceSerializer to package the target name and original serialized payload. It sends the package over `GUILD` on `SGKQuietNORMAL`, `SGKQuietBULK`, or `SGKQuietALERT`, according to the original send priority. The default priority is `NORMAL`.
-
-On receipt, the companion checks that the message came over `GUILD`, the envelope contains two strings, and the target matches the local character. On Forever it normalizes surname separators and whitespace. On other clients it qualifies an unqualified name with the local normalized realm when available. It then checks the payload operation and forwards `PULL`, `PONG`, and addressed `LIST` messages to the original SpyGuildKOS receive handler with the original sender and payload. Accepting addressed `LIST` preserves compatibility with densfix - SpyGuildKOS 1.0.2. SpyGuildKOS still handles protocol version checks and applies data using its own settings.
+See [LICENSE](LICENSE) if one is added to the repository.
