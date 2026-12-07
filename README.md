@@ -10,6 +10,17 @@ A World of Warcraft companion add-on for **SpyGuildKOS**. It routes sync replies
 
 ## Installation
 
+### WowUp (WoW Forever)
+
+1. Install **Spy** and **SpyGuildKOS** for WoW Forever.
+2. In WowUp, select **WoW Forever** and open **Get Addons → Install from URL**.
+3. Paste `https://github.com/andrewdens/densfix-spyguildkos` into **Addon URL** and confirm the install.
+4. In WoW, enable **Spy**, **SpyGuildKOS**, and **densfix – SpyGuildKOS** in the AddOns list.
+
+WowUp uses the repository URL to check for future releases. [WowUp installation guide](https://wowup.io/guide/get-addons/overview)
+
+### Manual installation
+
 1. Install and enable **Spy** and **SpyGuildKOS**.
 2. Download this repository and extract the folder as `densfix - SpyGuildKOS`.
 3. Place it in `Interface/AddOns/densfix - SpyGuildKOS`.
