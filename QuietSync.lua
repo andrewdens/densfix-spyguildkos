@@ -16,14 +16,7 @@ end
 
 local function pushGuildList()
 	if SpyGuildKOSDB and SpyGuildKOSDB.enabled and IsInGuild() then
-		local originalPrint = _G.print
-		_G.print = function(message, ...)
-			if message == '|cff1784d1SpyKOS|r Pushed the full list to the guild.' then return end
-			return originalPrint(message, ...)
-		end
-		local success, err = pcall(SlashCmdList.SPYGUILDKOS, 'push')
-		_G.print = originalPrint
-		if not success then error(err, 0) end
+		SlashCmdList.SPYGUILDKOS('push', true)
 	end
 end
 
@@ -98,7 +91,7 @@ SLASH_DENSFIXKOS1 = '/dfkos'
 SlashCmdList.DENSFIXKOS = function(command)
 	if strtrim(command or '') == 'debug' then
 		local db = settings()
-		db.syncDiagnostics = not db.syncDiagnostics
+		db.syncDiagnostics = db.syncDiagnostics == false
 		print('Densfix KOS diagnostics ' .. (db.syncDiagnostics and 'on' or 'off'))
 		return
 	end
@@ -156,13 +149,13 @@ local function receiveList(receive, channel, message, distribution, sender)
 		db.announce = announce
 		if not success then error(err, 0) end
 	end
-	if not settings().syncDiagnostics then return applyQuietly() end
+	if settings().syncDiagnostics == false then return applyQuietly() end
 
 	local watched = {}
 	local function watch(kind, name, incoming, read)
 		if type(name) ~= 'string' or type(incoming) ~= 'number' then return end
 		watched[#watched + 1] = {
-			kind = kind, name = name, incoming = incoming, read = read, before = read(name),
+			kind = kind, name = name, read = read, before = read(name),
 		}
 	end
 	local function kosStamp(name)
@@ -202,8 +195,7 @@ local function receiveList(receive, channel, message, distribution, sender)
 	for _, row in ipairs(watched) do
 		local after = row.read(row.name)
 		if row.before ~= after then
-			print(('Densfix KOS [%s] %s %s (local %s -> %s, incoming %s)'):format(
-				sender, row.kind, row.name, tostring(row.before), tostring(after), tostring(row.incoming)))
+			print(('KOS [%s] %s %s (incoming)'):format(sender, row.kind, row.name))
 		end
 	end
 end
