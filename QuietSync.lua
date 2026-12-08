@@ -13,7 +13,7 @@ SLASH_DENSFIXKOS1 = '/dfkos'
 SlashCmdList.DENSFIXKOS = function(command)
 	if strtrim(command or '') == 'debug' then
 		local db = settings()
-		db.syncDiagnostics = db.syncDiagnostics == false
+		db.syncDiagnostics = db.syncDiagnostics ~= true
 		print('Densfix KOS diagnostics ' .. (db.syncDiagnostics and 'on' or 'off'))
 		return
 	end
@@ -91,7 +91,7 @@ local function receiveList(receive, channel, message, distribution, sender)
 		db.announce = announce
 		if not success then error(err, 0) end
 	end
-	if settings().syncDiagnostics == false then return applyQuietly() end
+	if settings().syncDiagnostics ~= true then return applyQuietly() end
 
 	local watched = {}
 	local function watch(kind, name, incoming, read)
@@ -155,7 +155,7 @@ local function install()
 				end
 
 				local op
-				if settings().syncDiagnostics ~= false then
+				if settings().syncDiagnostics == true then
 					local ok, payload = serializer:Deserialize(message)
 					if ok and type(payload) == 'table' then op = payload.op end
 				end
