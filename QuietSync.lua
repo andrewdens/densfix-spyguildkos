@@ -1,91 +1,12 @@
 local comm = LibStub('AceComm-3.0')
 local serializer = LibStub('AceSerializer-3.0')
-local quiet = {}
-comm:Embed(quiet)
-
-local prefix = 'SGKQuiet'
-local directedOps = { PONG = true, PULL = true, LIST = true }
 local updateOps = { LIST = true, DELTA = true, GUILDKOS = true, FORGET = true, REASONS = true, SCORES = true }
-local defaultPushMinutes = 10
-local optionsCategory
-local pushTicker
+local whisperErrorWindow = 5
+local recentWhispers = {}
 
 local function settings()
 	DensfixSpyGuildKOSDB = DensfixSpyGuildKOSDB or {}
 	return DensfixSpyGuildKOSDB
-end
-
-local function pushGuildList()
-	if SpyGuildKOSDB and SpyGuildKOSDB.enabled and IsInGuild() then
-		SlashCmdList.SPYGUILDKOS('push', true)
-	end
-end
-
-local function updatePushTicker()
-	if pushTicker then
-		pushTicker:Cancel()
-		pushTicker = nil
-	end
-
-	local db = settings()
-	if db.scheduledPush ~= false then
-		pushTicker = C_Timer.NewTicker((db.pushMinutes or defaultPushMinutes) * 60, pushGuildList)
-	end
-end
-
-local function registerOptions()
-	local panel = CreateFrame('Frame')
-	local title = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormalLarge')
-	title:SetPoint('TOPLEFT', 16, -16)
-	title:SetText('Densfix SpyGuildKOS')
-
-	local enabled = CreateFrame('CheckButton', nil, panel, 'UICheckButtonTemplate')
-	enabled:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -16)
-	local enabledLabel = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
-	enabledLabel:SetPoint('LEFT', enabled, 'RIGHT', 4, 0)
-	enabledLabel:SetText('Automatically push the full KOS list to the guild')
-	enabled:SetScript('OnClick', function(self)
-		settings().scheduledPush = not not self:GetChecked()
-		updatePushTicker()
-	end)
-
-	local label = panel:CreateFontString(nil, 'ARTWORK', 'GameFontNormal')
-	label:SetPoint('TOPLEFT', enabled, 'BOTTOMLEFT', 4, -12)
-	label:SetText('Push interval in minutes')
-
-	local interval = CreateFrame('EditBox', nil, panel, 'InputBoxTemplate')
-	interval:SetSize(60, 24)
-	interval:SetPoint('TOPLEFT', label, 'BOTTOMLEFT', 5, -6)
-	interval:SetAutoFocus(false)
-	interval:SetNumeric(true)
-	interval:SetMaxLetters(4)
-
-	local save = CreateFrame('Button', nil, panel, 'UIPanelButtonTemplate')
-	save:SetSize(100, 24)
-	save:SetPoint('LEFT', interval, 'RIGHT', 8, 0)
-	save:SetText('Save Interval')
-	local function refreshInterval()
-		interval:SetText(tostring(settings().pushMinutes or defaultPushMinutes))
-		interval:ClearFocus()
-	end
-	local function saveInterval()
-		local minutes = interval:GetNumber()
-		if minutes >= 1 and minutes ~= (settings().pushMinutes or defaultPushMinutes) then
-			settings().pushMinutes = minutes
-			updatePushTicker()
-		end
-		refreshInterval()
-	end
-	save:SetScript('OnClick', saveInterval)
-	interval:SetScript('OnEnterPressed', saveInterval)
-	interval:SetScript('OnEscapePressed', refreshInterval)
-
-	panel:SetScript('OnShow', function()
-		enabled:SetChecked(settings().scheduledPush ~= false)
-		refreshInterval()
-	end)
-	optionsCategory = Settings.RegisterCanvasLayoutCategory(panel, 'Densfix SpyGuildKOS')
-	Settings.RegisterAddOnCategory(optionsCategory)
 end
 
 SLASH_DENSFIXKOS1 = '/dfkos'
@@ -96,12 +17,7 @@ SlashCmdList.DENSFIXKOS = function(command)
 		print('Densfix KOS diagnostics ' .. (db.syncDiagnostics and 'on' or 'off'))
 		return
 	end
-	if optionsCategory then Settings.OpenToCategory(optionsCategory:GetID()) end
-end
-
-local function sendDirected(payload, target, priority)
-	local message = serializer:Serialize(target, payload)
-	quiet:SendCommMessage(prefix .. priority, message, 'GUILD', nil, priority)
+	print('Use /dfkos debug to toggle sync diagnostics.')
 end
 
 local function nameKey(name)
@@ -120,16 +36,41 @@ local function nameKey(name)
 	return name
 end
 
-local function isRecipient(target)
-	local _, _, _, interface = GetBuildInfo()
-	local name
-	if interface >= 16000 and interface < 17000 then
-		name = GetUnitName('player')
-	else
-		name = UnitName('player')
+local function whisperKey(name)
+	return nameKey(name):lower()
+end
+
+local function filterWhisperError(_, _, message)
+	if issecretvalue and issecretvalue(message) then return end
+	local template = ERR_CHAT_PLAYER_NOT_FOUND_S
+	if not template or type(message) ~= 'string' then return end
+
+	local pattern = template:gsub('%%%d+%$s', '%%s'):gsub('%p', '%%%0')
+	local name = message:match('^' .. pattern:gsub('%%%%s', '(.+)') .. '$')
+	if not name then return end
+	local expires = recentWhispers[whisperKey(name)]
+	return expires and GetTime() <= expires
+end
+
+local function sendWhisper(send, sync, channel, message, target, priority, op, callback, callbackArg)
+	if type(target) ~= 'string' or target == '' then
+		return send(sync, channel, message, 'WHISPER', target, priority, callback, callbackArg)
 	end
-	if issecretvalue and issecretvalue(name) then return false end
-	return type(name) == 'string' and nameKey(target) == nameKey(name)
+	local key = whisperKey(target)
+	local function remember()
+		local now = GetTime()
+		for name, expires in pairs(recentWhispers) do
+			if expires < now then recentWhispers[name] = nil end
+		end
+		recentWhispers[key] = now + whisperErrorWindow
+	end
+	remember()
+	if updateOps[op] then print(('[%s] %s (outgoing)'):format(target, op)) end
+	return send(sync, channel, message, 'WHISPER', target, priority, function(arg, ...)
+		-- AceComm calls back for each chunk, including chunks delayed by throttling.
+		remember()
+		if callback then return callback(arg, ...) end
+	end, callbackArg)
 end
 
 local function receiveList(receive, channel, message, distribution, sender)
@@ -201,24 +142,6 @@ local function receiveList(receive, channel, message, distribution, sender)
 	end
 end
 
-local function register(receive)
-	local function onQuietMessage(_, message, distribution, sender)
-		if distribution ~= 'GUILD' then return end
-		local ok, target, original = serializer:Deserialize(message)
-		if not ok or type(target) ~= 'string' or type(original) ~= 'string' then return end
-
-		if not isRecipient(target) then return end
-
-		local valid, payload = serializer:Deserialize(original)
-		if not valid or type(payload) ~= 'table' or not directedOps[payload.op] then return end
-		receive('SpyGuildKOS', original, distribution, sender)
-	end
-
-	for _, priority in ipairs({ 'NORMAL', 'BULK', 'ALERT' }) do
-		quiet:RegisterComm(prefix .. priority, onQuietMessage)
-	end
-end
-
 local function install()
 	local handlers = comm.callbacks and comm.callbacks.events
 	local listeners = handlers and rawget(handlers, 'SpyGuildKOS')
@@ -227,36 +150,39 @@ local function install()
 		if type(sync) == 'table' and sync.SendCommMessage == comm.SendCommMessage then
 			local send = sync.SendCommMessage
 			function sync:SendCommMessage(channel, message, distribution, target, priority, ...)
-				if channel == 'SpyGuildKOS' then
-					local diagnostics = settings().syncDiagnostics ~= false
-					local op
-					if diagnostics or distribution == 'WHISPER' then
-						local ok, payload = serializer:Deserialize(message)
-						if ok and type(payload) == 'table' then op = payload.op end
-					end
-					if distribution == 'WHISPER' then
-						if op == 'LIST' then
-							-- The base addon already accepts full lists broadcast to the guild.
-							distribution, target = 'GUILD', nil
-						elseif directedOps[op] then
-							-- A native guild PULL would make older clients whisper their lists.
-							return sendDirected(message, target, priority or 'NORMAL')
-						else
-							return
-						end
-					end
-					if diagnostics and updateOps[op] then
-						print(('[%s] %s (outgoing)'):format(target or distribution, op))
+				if channel ~= 'SpyGuildKOS' or (distribution ~= 'GUILD' and distribution ~= 'WHISPER') then
+					return send(self, channel, message, distribution, target, priority, ...)
+				end
+
+				local op
+				if settings().syncDiagnostics ~= false then
+					local ok, payload = serializer:Deserialize(message)
+					if ok and type(payload) == 'table' then op = payload.op end
+				end
+				if distribution == 'WHISPER' then
+					return sendWhisper(send, self, channel, message, target, priority, op, ...)
+				end
+
+				if not IsInGuild() then return end
+				local player = GetUnitName('player', true)
+				if issecretvalue and issecretvalue(player) then return end
+				if type(player) ~= 'string' then return end
+				local playerKey = whisperKey(player)
+				for index = 1, GetNumGuildMembers() do
+					local name, _, _, _, _, _, _, _, online = GetGuildRosterInfo(index)
+					if not (issecretvalue and (issecretvalue(name) or issecretvalue(online)))
+						and online and type(name) == 'string' and whisperKey(name) ~= playerKey then
+						sendWhisper(send, self, channel, message, name, priority, op, ...)
 					end
 				end
-				return send(self, channel, message, distribution, target, priority, ...)
 			end
-			local function receiveWithDiagnostics(...)
+			sync:RegisterComm('SpyGuildKOS', function(...)
 				return receiveList(receive, ...)
+			end)
+			ChatFrame_AddMessageEventFilter('CHAT_MSG_SYSTEM', filterWhisperError)
+			if IsInGuild() and C_GuildInfo and C_GuildInfo.GuildRoster then
+				C_GuildInfo.GuildRoster()
 			end
-			sync:RegisterComm('SpyGuildKOS', receiveWithDiagnostics)
-			register(receiveWithDiagnostics)
-			updatePushTicker()
 			return
 		end
 	end
@@ -266,5 +192,4 @@ local events = CreateFrame('Frame')
 events:RegisterEvent('PLAYER_LOGIN')
 events:SetScript('OnEvent', function()
 	C_Timer.After(0, install)
-	if Settings and Settings.RegisterCanvasLayoutCategory then registerOptions() end
 end)

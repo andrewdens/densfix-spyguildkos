@@ -1,6 +1,6 @@
 # densfix – SpyGuildKOS
 
-A World of Warcraft companion add-on for **SpyGuildKOS**. It routes sync replies through the guild addon channel so responses are not lost when a guildmate logs out.
+A World of Warcraft companion add-on for **SpyGuildKOS**. It sends sync traffic through addon whispers and hides player-not-found chat messages associated with recent sync whispers.
 
 ## Requirements
 
@@ -29,24 +29,12 @@ WowUp uses the repository URL to check for future releases. [WowUp installation 
 
 The add-on declares interface versions `16001` and `20506` and loads `SpyGuildKOS` as a dependency.
 
-## Scheduled Sync
-
-Open **Options > AddOns > Densfix SpyGuildKOS** or run `/dfkos` to:
-
-- Enable or disable scheduled full-list pushes
-- Set the push interval
-
-The default is every 10 minutes. Each client with the companion can push the current SpyGuildKOS list while in a guild and sync is enabled.
-
 ## How It Works
 
-- Full-list replies are broadcast to the guild instead of sent only to the requesting player.
-- Guild KOS entries, removals, rules, and exemptions remain compatible with normal SpyGuildKOS sync handling.
-- `PULL` and `PONG` requests are sent to their intended guildmate through a hidden guild addon channel.
-- Existing guild sync traffic, including incremental updates and `/spykos push`, continues using the normal SpyGuildKOS channel.
-- Guildmates with only SpyGuildKOS can receive broadcasts and incremental updates. Automatic addressed requests require the companion on the responding client.
-
-Run `/dfkos debug` to enable or disable sync diagnostics in chat. Diagnostics include applied incoming list changes and outgoing sync updates, including individual changes, manual and scheduled pushes, and replies to list requests. Full lists can span several outgoing messages.
+- Addressed sync messages use the standard SpyGuildKOS whisper protocol, including with guildmates running only SpyGuildKOS.
+- Guild-wide operations, including incremental updates and `/spykos push`, send individual addon whispers to online guildmates.
+- A guildmate who logs out during a transfer can catch up through the normal SpyGuildKOS login sync.
+- Run `/dfkos debug` to toggle chat diagnostics. Outgoing updates show the recipient. Full lists can span several messages.
 
 ## License
 
