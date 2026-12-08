@@ -65,6 +65,7 @@ local function hidesOfflineError(target)
 end
 
 dofile('QuietSync.lua')
+local cachedSlashHandler = SlashCmdList.SPYGUILDKOS
 onLogin()
 
 local recipient = 'Guild Mate'
@@ -121,7 +122,7 @@ function GetGuildRosterInfo() return 'Guild Mate', nil, nil, nil, nil, nil, nil,
 function date() return nil end
 
 assert(SlashCmdList.SPYGUILDKOS('status') == 'status')
-SlashCmdList.SPYGUILDKOS('test')
+cachedSlashHandler('test')
 assert(queued.message.op == 'PING' and queued.target == 'Guild Mate')
 receive('SpyGuildKOS', { op = 'PONG', v = 2, n = 1, t = 110, ver = 1 }, 'WHISPER', 'Guild Mate')
 receive('SpyGuildKOS', { op = 'PONG', v = 2, n = 2, t = 100, ver = 1 }, 'WHISPER', 'Other Player')
@@ -130,4 +131,7 @@ local report = table.concat(output, '\n')
 assert(report:find('Guild Mate (v1) - in sync', 1, true))
 assert(report:find('Other Player (v1) - 2 entries, newest unknown', 1, true))
 assert(report:find('You: 1 entries, newest unknown.', 1, true))
+SlashCmdList.DENSFIXKOS('test')
+assert(queued.message.op == 'PING')
+expire()
 originalPrint('PASS: offline whisper, delivery results, and sync test timestamp fallback')

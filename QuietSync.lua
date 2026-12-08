@@ -4,6 +4,7 @@ local updateOps = { LIST = true, DELTA = true, GUILDKOS = true, FORGET = true, R
 local whisperErrorWindow = 5
 local recentWhispers = {}
 local syncSender
+local runSyncTest
 local offlineTests = {}
 local nextTestID = 0
 local testVersion = 'densfix-offline-test'
@@ -49,6 +50,7 @@ SlashCmdList.DENSFIXKOS = function(command)
 		print('Densfix KOS diagnostics ' .. (db.syncDiagnostics and 'on' or 'off'))
 		return
 	end
+	if command == 'test' then return runSyncTest() end
 	local target = command:match('^testoffline%s+(.+)$')
 	if target and syncSender then
 		local key = whisperKey(target)
@@ -77,7 +79,7 @@ SlashCmdList.DENSFIXKOS = function(command)
 		print('Densfix KOS sync is unavailable.')
 		return
 	end
-	print('Use /dfkos debug or /dfkos testoffline <character>.')
+	print('Use /dfkos debug, /dfkos test, or /dfkos testoffline <character>.')
 end
 
 local function filterWhisperError(_, _, message)
@@ -192,58 +194,63 @@ local function formatSyncStamp(stamp)
 	return ok and type(text) == 'string' and text or 'unknown'
 end
 
-local function installSyncTest(sync)
-	local protocol, replyWindow = 2, 5
-	local replies
-	local baseCommand = SlashCmdList.SPYGUILDKOS
-	SlashCmdList.SPYGUILDKOS = function(input, ...)
-		if (input or ''):lower():match('^%s*(%S*)') ~= 'test' then
-			return baseCommand(input, ...)
-		end
+local syncProtocol, replyWindow = 2, 5
+local replies
 
-		local db = SpyGuildKOSDB
-		if not (Spy and Spy.AddKOSData and SpyPerCharDB and SpyPerCharDB.KOSData) then
-			print('SpyKOS: Spy is not loaded.')
-		elseif not IsInGuild() then
-			print('SpyKOS: You are not in a guild.')
-		elseif not (db and db.enabled) then
-			print('SpyKOS: Sync is disabled. Run /spykos on first.')
-		elseif replies then
-			print('SpyKOS: A sync test is already running.')
-		else
-			replies = {}
-			print(('SpyKOS: Pinging the guild, collecting replies for %d seconds...'):format(replyWindow))
-			sync:SendCommMessage('SpyGuildKOS', serializer:Serialize({ op = 'PING', v = protocol }), 'GUILD', nil, 'NORMAL')
-			C_Timer.After(replyWindow, function()
-				local count, newest, peers = 0, 0, 0
-				for _, stamp in pairs(SpyPerCharDB.KOSData) do
-					count = count + 1
+runSyncTest = function()
+	local db = SpyGuildKOSDB
+	if not (Spy and Spy.AddKOSData and SpyPerCharDB and SpyPerCharDB.KOSData) then
+		print('SpyKOS: Spy is not loaded.')
+	elseif not IsInGuild() then
+		print('SpyKOS: You are not in a guild.')
+	elseif not (db and db.enabled) then
+		print('SpyKOS: Sync is disabled. Run /spykos on first.')
+	elseif not syncSender then
+		print('SpyKOS: Companion sync is unavailable.')
+	elseif replies then
+		print('SpyKOS: A sync test is already running.')
+	else
+		replies = {}
+		print(('SpyKOS: Pinging the guild, collecting replies for %d seconds...'):format(replyWindow))
+		syncSender:SendCommMessage('SpyGuildKOS', serializer:Serialize({ op = 'PING', v = syncProtocol }), 'GUILD', nil, 'NORMAL')
+		C_Timer.After(replyWindow, function()
+			local count, newest, peers = 0, 0, 0
+			for _, stamp in pairs(SpyPerCharDB.KOSData) do
+				count = count + 1
+				if type(stamp) == 'number' and stamp > newest then newest = stamp end
+			end
+			for _, stamps in ipairs({ db.tombstones or {}, db.reasonsAt or {} }) do
+				for _, stamp in pairs(stamps) do
 					if type(stamp) == 'number' and stamp > newest then newest = stamp end
 				end
-				for _, stamps in ipairs({ db.tombstones or {}, db.reasonsAt or {} }) do
-					for _, stamp in pairs(stamps) do
-						if type(stamp) == 'number' and stamp > newest then newest = stamp end
-					end
-				end
-				for sender, reply in pairs(replies) do
-					peers = peers + 1
-					local summary = reply.n == count and reply.t == newest and 'in sync'
-						or ('%d entries, newest %s'):format(reply.n, formatSyncStamp(reply.t))
-					local aliases = db.aliases or {}
-					local displayName = aliases[nameKey(sender)] or aliases[sender] or sender
-					print(('  %s (v%s) - %s'):format(displayName, tostring(reply.ver), summary))
-				end
-				replies = nil
-				print(('SpyKOS: You: %d entries, newest %s.'):format(count, formatSyncStamp(newest)))
-				print(('SpyKOS: %d guildmates replied.'):format(peers))
-			end)
-		end
+			end
+			for sender, reply in pairs(replies) do
+				peers = peers + 1
+				local summary = reply.n == count and reply.t == newest and 'in sync'
+					or ('%d entries, newest %s'):format(reply.n, formatSyncStamp(reply.t))
+				local aliases = db.aliases or {}
+				local displayName = aliases[nameKey(sender)] or aliases[sender] or sender
+				print(('  %s (v%s) - %s'):format(displayName, tostring(reply.ver), summary))
+			end
+			replies = nil
+			print(('SpyKOS: You: %d entries, newest %s.'):format(count, formatSyncStamp(newest)))
+			print(('SpyKOS: %d guildmates replied.'):format(peers))
+		end)
 	end
+end
 
-	return function(payload, sender)
-		if replies and payload.op == 'PONG' and payload.v == protocol and type(payload.n) == 'number' then
-			replies[sender] = payload
-		end
+-- Register during file loading, before the client can cache the base slash handler.
+local baseCommand = SlashCmdList.SPYGUILDKOS
+SlashCmdList.SPYGUILDKOS = function(input, ...)
+	if (input or ''):lower():match('^%s*(%S*)') == 'test' then
+		return runSyncTest()
+	end
+	return baseCommand(input, ...)
+end
+
+local function collectSyncReply(payload, sender)
+	if replies and payload.op == 'PONG' and payload.v == syncProtocol and type(payload.n) == 'number' then
+		replies[sender] = payload
 	end
 end
 
@@ -281,7 +288,6 @@ local function install()
 					end
 				end
 			end
-			local collectSyncReply = installSyncTest(sync)
 			sync:RegisterComm('SpyGuildKOS', function(channel, message, distribution, sender)
 				local ok, payload = serializer:Deserialize(message)
 				if ok and type(payload) == 'table' then
