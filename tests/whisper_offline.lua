@@ -7,7 +7,11 @@ local receive
 local expire
 local lastMessage
 local originalPrint = print
-function print(message) lastMessage = message end
+local output = {}
+function print(message)
+	lastMessage = message
+	output[#output + 1] = message
+end
 local comm = { callbacks = { events = { SpyGuildKOS = {} } } }
 
 function comm:SendCommMessage(channel, message, distribution, target, priority, callback, arg)
@@ -18,7 +22,7 @@ end
 local sync = { SendCommMessage = comm.SendCommMessage, RegisterComm = function(_, _, handler) receive = handler end }
 comm.callbacks.events.SpyGuildKOS[sync] = function() end
 
-SlashCmdList = {}
+SlashCmdList = { SPYGUILDKOS = function(input) return input end }
 ERR_CHAT_PLAYER_NOT_FOUND_S = "No player named '%s' is currently playing."
 C_Timer = { After = function(delay, callback)
 	if delay == 0 then callback() else expire = callback end
@@ -30,7 +34,7 @@ function LibStub(name)
 	return {
 		Deserialize = function(_, message) return true, message end,
 		Serialize = function(_, probe)
-			assert(probe.v == 'densfix-offline-test')
+			assert(probe.v == 'densfix-offline-test' or (probe.op == 'PING' and probe.v == 2))
 			return probe
 		end,
 	}
@@ -108,4 +112,22 @@ assert(lastMessage == 'Densfix KOS test [Online Alt] received.')
 SlashCmdList.DENSFIXKOS('testoffline No Reply')
 expire()
 assert(lastMessage:find('delivery unconfirmed', 1, true))
-originalPrint('PASS: offline whisper during a list transfer and in-game test results')
+Spy = { AddKOSData = function() end }
+SpyPerCharDB = { KOSData = { Example = 100 } }
+SpyGuildKOSDB = { enabled = true, reasonsAt = { Example = 110 } }
+function GetUnitName() return 'My Character' end
+function GetNumGuildMembers() return 1 end
+function GetGuildRosterInfo() return 'Guild Mate', nil, nil, nil, nil, nil, nil, nil, true end
+function date() return nil end
+
+assert(SlashCmdList.SPYGUILDKOS('status') == 'status')
+SlashCmdList.SPYGUILDKOS('test')
+assert(queued.message.op == 'PING' and queued.target == 'Guild Mate')
+receive('SpyGuildKOS', { op = 'PONG', v = 2, n = 1, t = 110, ver = 1 }, 'WHISPER', 'Guild Mate')
+receive('SpyGuildKOS', { op = 'PONG', v = 2, n = 2, t = 100, ver = 1 }, 'WHISPER', 'Other Player')
+expire()
+local report = table.concat(output, '\n')
+assert(report:find('Guild Mate (v1) - in sync', 1, true))
+assert(report:find('Other Player (v1) - 2 entries, newest unknown', 1, true))
+assert(report:find('You: 1 entries, newest unknown.', 1, true))
+originalPrint('PASS: offline whisper, delivery results, and sync test timestamp fallback')

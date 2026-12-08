@@ -186,6 +186,67 @@ local function receiveList(receive, channel, message, distribution, sender)
 	end
 end
 
+local function formatSyncStamp(stamp)
+	if not stamp or stamp == 0 then return 'never' end
+	local ok, text = pcall(date, '%d %b %H:%M', stamp)
+	return ok and type(text) == 'string' and text or 'unknown'
+end
+
+local function installSyncTest(sync)
+	local protocol, replyWindow = 2, 5
+	local replies
+	local baseCommand = SlashCmdList.SPYGUILDKOS
+	SlashCmdList.SPYGUILDKOS = function(input, ...)
+		if (input or ''):lower():match('^%s*(%S*)') ~= 'test' then
+			return baseCommand(input, ...)
+		end
+
+		local db = SpyGuildKOSDB
+		if not (Spy and Spy.AddKOSData and SpyPerCharDB and SpyPerCharDB.KOSData) then
+			print('SpyKOS: Spy is not loaded.')
+		elseif not IsInGuild() then
+			print('SpyKOS: You are not in a guild.')
+		elseif not (db and db.enabled) then
+			print('SpyKOS: Sync is disabled. Run /spykos on first.')
+		elseif replies then
+			print('SpyKOS: A sync test is already running.')
+		else
+			replies = {}
+			print(('SpyKOS: Pinging the guild, collecting replies for %d seconds...'):format(replyWindow))
+			sync:SendCommMessage('SpyGuildKOS', serializer:Serialize({ op = 'PING', v = protocol }), 'GUILD', nil, 'NORMAL')
+			C_Timer.After(replyWindow, function()
+				local count, newest, peers = 0, 0, 0
+				for _, stamp in pairs(SpyPerCharDB.KOSData) do
+					count = count + 1
+					if type(stamp) == 'number' and stamp > newest then newest = stamp end
+				end
+				for _, stamps in ipairs({ db.tombstones or {}, db.reasonsAt or {} }) do
+					for _, stamp in pairs(stamps) do
+						if type(stamp) == 'number' and stamp > newest then newest = stamp end
+					end
+				end
+				for sender, reply in pairs(replies) do
+					peers = peers + 1
+					local summary = reply.n == count and reply.t == newest and 'in sync'
+						or ('%d entries, newest %s'):format(reply.n, formatSyncStamp(reply.t))
+					local aliases = db.aliases or {}
+					local displayName = aliases[nameKey(sender)] or aliases[sender] or sender
+					print(('  %s (v%s) - %s'):format(displayName, tostring(reply.ver), summary))
+				end
+				replies = nil
+				print(('SpyKOS: You: %d entries, newest %s.'):format(count, formatSyncStamp(newest)))
+				print(('SpyKOS: %d guildmates replied.'):format(peers))
+			end)
+		end
+	end
+
+	return function(payload, sender)
+		if replies and payload.op == 'PONG' and payload.v == protocol and type(payload.n) == 'number' then
+			replies[sender] = payload
+		end
+	end
+end
+
 local function install()
 	local handlers = comm.callbacks and comm.callbacks.events
 	local listeners = handlers and rawget(handlers, 'SpyGuildKOS')
@@ -220,10 +281,12 @@ local function install()
 					end
 				end
 			end
+			local collectSyncReply = installSyncTest(sync)
 			sync:RegisterComm('SpyGuildKOS', function(channel, message, distribution, sender)
-				if distribution == 'WHISPER' then
-					local ok, payload = serializer:Deserialize(message)
-					if ok and type(payload) == 'table' and payload.v == testVersion then
+				local ok, payload = serializer:Deserialize(message)
+				if ok and type(payload) == 'table' then
+					collectSyncReply(payload, sender)
+					if distribution == 'WHISPER' and payload.v == testVersion then
 						if payload.op == 'PROBE' and type(payload.id) == 'number' then
 							local reply = serializer:Serialize({ op = 'ACK', v = testVersion, id = payload.id })
 							sync:SendCommMessage(channel, reply, 'WHISPER', sender, 'NORMAL')
