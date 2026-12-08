@@ -5,6 +5,7 @@ comm:Embed(quiet)
 
 local prefix = 'SGKQuiet'
 local directedOps = { PONG = true, PULL = true, LIST = true }
+local updateOps = { LIST = true, DELTA = true, GUILDKOS = true, FORGET = true, REASONS = true, SCORES = true }
 local defaultPushMinutes = 10
 local optionsCategory
 local pushTicker
@@ -195,7 +196,7 @@ local function receiveList(receive, channel, message, distribution, sender)
 	for _, row in ipairs(watched) do
 		local after = row.read(row.name)
 		if row.before ~= after then
-			print(('KOS [%s] %s %s (incoming)'):format(sender, row.kind, row.name))
+			print(('[%s] %s %s (incoming)'):format(sender, row.kind, row.name))
 		end
 	end
 end
@@ -226,18 +227,27 @@ local function install()
 		if type(sync) == 'table' and sync.SendCommMessage == comm.SendCommMessage then
 			local send = sync.SendCommMessage
 			function sync:SendCommMessage(channel, message, distribution, target, priority, ...)
-				if channel == 'SpyGuildKOS' and distribution == 'WHISPER' then
-					local ok, payload = serializer:Deserialize(message)
-					if not ok or type(payload) ~= 'table' then return end
-					-- The base addon already accepts full lists broadcast to the guild.
-					if payload.op == 'LIST' then
-						return send(self, channel, message, 'GUILD', nil, priority, ...)
+				if channel == 'SpyGuildKOS' then
+					local diagnostics = settings().syncDiagnostics ~= false
+					local op
+					if diagnostics or distribution == 'WHISPER' then
+						local ok, payload = serializer:Deserialize(message)
+						if ok and type(payload) == 'table' then op = payload.op end
 					end
-					-- A native guild PULL would make older clients whisper their lists.
-					if directedOps[payload.op] then
-						return sendDirected(message, target, priority or 'NORMAL')
+					if distribution == 'WHISPER' then
+						if op == 'LIST' then
+							-- The base addon already accepts full lists broadcast to the guild.
+							distribution, target = 'GUILD', nil
+						elseif directedOps[op] then
+							-- A native guild PULL would make older clients whisper their lists.
+							return sendDirected(message, target, priority or 'NORMAL')
+						else
+							return
+						end
 					end
-					return
+					if diagnostics and updateOps[op] then
+						print(('[%s] %s (outgoing)'):format(target or distribution, op))
+					end
 				end
 				return send(self, channel, message, distribution, target, priority, ...)
 			end

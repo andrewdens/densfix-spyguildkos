@@ -46,7 +46,7 @@ The default is every 10 minutes. Each client with the companion can push the cur
 - Existing guild sync traffic, including incremental updates and `/spykos push`, continues using the normal SpyGuildKOS channel.
 - Guildmates with only SpyGuildKOS can receive broadcasts and incremental updates. Automatic addressed requests require the companion on the responding client.
 
-Run `/dfkos debug` to enable or disable sync diagnostics.
+Run `/dfkos debug` to enable or disable sync diagnostics in chat. Diagnostics include applied incoming list changes and outgoing sync updates, including individual changes, manual and scheduled pushes, and replies to list requests. Full lists can span several outgoing messages.
 
 ## License
 
