@@ -3,21 +3,14 @@ local serializer = LibStub('AceSerializer-3.0')
 local updateOps = { LIST = true, DELTA = true, GUILDKOS = true, FORGET = true, REASONS = true, SCORES = true }
 local whisperErrorWindow = 5
 local recentWhispers = {}
+local syncSender
+local offlineTests = {}
+local nextTestID = 0
+local testVersion = 'densfix-offline-test'
 
 local function settings()
 	DensfixSpyGuildKOSDB = DensfixSpyGuildKOSDB or {}
 	return DensfixSpyGuildKOSDB
-end
-
-SLASH_DENSFIXKOS1 = '/dfkos'
-SlashCmdList.DENSFIXKOS = function(command)
-	if strtrim(command or '') == 'debug' then
-		local db = settings()
-		db.syncDiagnostics = db.syncDiagnostics ~= true
-		print('Densfix KOS diagnostics ' .. (db.syncDiagnostics and 'on' or 'off'))
-		return
-	end
-	print('Use /dfkos debug to toggle sync diagnostics.')
 end
 
 local function nameKey(name)
@@ -40,6 +33,53 @@ local function whisperKey(name)
 	return nameKey(name):lower()
 end
 
+local function finishTest(key, result)
+	local test = offlineTests[key]
+	if not test then return end
+	offlineTests[key] = nil
+	print(('Densfix KOS test [%s] %s.'):format(test.target, result))
+end
+
+SLASH_DENSFIXKOS1 = '/dfkos'
+SlashCmdList.DENSFIXKOS = function(command)
+	command = strtrim(command or '')
+	if command == 'debug' then
+		local db = settings()
+		db.syncDiagnostics = db.syncDiagnostics ~= true
+		print('Densfix KOS diagnostics ' .. (db.syncDiagnostics and 'on' or 'off'))
+		return
+	end
+	local target = command:match('^testoffline%s+(.+)$')
+	if target and syncSender then
+		local key = whisperKey(target)
+		if offlineTests[key] then
+			print(('Densfix KOS test already pending for %s.'):format(target))
+			return
+		end
+		nextTestID = nextTestID + 1
+		local test = { id = nextTestID, target = target }
+		offlineTests[key] = test
+		-- A separate protocol version keeps the probe out of normal sync handling.
+		local probe = serializer:Serialize({ op = 'PROBE', v = testVersion, id = test.id, padding = string.rep('x', 700) })
+		print(('Densfix KOS sending multipart offline test to %s.'):format(target))
+		syncSender:SendCommMessage('SpyGuildKOS', probe, 'WHISPER', target, 'BULK', function(_, _, _, result)
+			local offline = Enum and Enum.SendAddonMessageResult and Enum.SendAddonMessageResult.TargetOffline
+			if offline and result == offline and offlineTests[key] == test then
+				finishTest(key, 'not received (WoW reported the character offline)')
+			end
+		end)
+		C_Timer.After(15, function()
+			if offlineTests[key] == test then finishTest(key, 'delivery unconfirmed (no reply)') end
+		end)
+		return
+	end
+	if target then
+		print('Densfix KOS sync is unavailable.')
+		return
+	end
+	print('Use /dfkos debug or /dfkos testoffline <character>.')
+end
+
 local function filterWhisperError(_, _, message)
 	if issecretvalue and issecretvalue(message) then return end
 	local template = ERR_CHAT_PLAYER_NOT_FOUND_S
@@ -48,8 +88,12 @@ local function filterWhisperError(_, _, message)
 	local pattern = template:gsub('%%%d+%$s', '%%s'):gsub('%p', '%%%0')
 	local name = message:match('^' .. pattern:gsub('%%%%s', '(.+)') .. '$')
 	if not name then return end
-	local expires = recentWhispers[whisperKey(name)]
-	return expires and GetTime() <= expires
+	local key = whisperKey(name)
+	local expires = recentWhispers[key]
+	if expires and GetTime() <= expires then
+		finishTest(key, 'not received (WoW reported the character offline)')
+		return true
+	end
 end
 
 local function sendWhisper(send, sync, channel, message, target, priority, op, callback, callbackArg)
@@ -66,10 +110,10 @@ local function sendWhisper(send, sync, channel, message, target, priority, op, c
 	end
 	remember()
 	if updateOps[op] then print(('[%s] %s (outgoing)'):format(target, op)) end
-	return send(sync, channel, message, 'WHISPER', target, priority, function(arg, ...)
+	return send(sync, channel, message, 'WHISPER', target, priority, function(context, ...)
 		-- AceComm calls back for each chunk, including chunks delayed by throttling.
 		remember()
-		if callback then return callback(arg, ...) end
+		if callback then return callback(context, ...) end
 	end, callbackArg)
 end
 
@@ -176,9 +220,24 @@ local function install()
 					end
 				end
 			end
-			sync:RegisterComm('SpyGuildKOS', function(...)
-				return receiveList(receive, ...)
+			sync:RegisterComm('SpyGuildKOS', function(channel, message, distribution, sender)
+				if distribution == 'WHISPER' then
+					local ok, payload = serializer:Deserialize(message)
+					if ok and type(payload) == 'table' and payload.v == testVersion then
+						if payload.op == 'PROBE' and type(payload.id) == 'number' then
+							local reply = serializer:Serialize({ op = 'ACK', v = testVersion, id = payload.id })
+							sync:SendCommMessage(channel, reply, 'WHISPER', sender, 'NORMAL')
+						elseif payload.op == 'ACK' then
+							local key = whisperKey(sender)
+							local test = offlineTests[key]
+							if test and test.id == payload.id then finishTest(key, 'received') end
+						end
+						return
+					end
+				end
+				return receiveList(receive, channel, message, distribution, sender)
 			end)
+			syncSender = sync
 			ChatFrame_AddMessageEventFilter('CHAT_MSG_SYSTEM', filterWhisperError)
 			if IsInGuild() and C_GuildInfo and C_GuildInfo.GuildRoster then
 				C_GuildInfo.GuildRoster()
