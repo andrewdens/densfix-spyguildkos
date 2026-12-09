@@ -34,7 +34,7 @@ The add-on declares interface versions `16001` and `20506` and loads `SpyGuildKO
 - Addressed sync messages use the standard SpyGuildKOS whisper protocol, including with guildmates running only SpyGuildKOS.
 - Guild-wide operations, including incremental updates and `/spykos push`, send individual addon whispers to online guildmates.
 - A guildmate who logs out during a transfer can catch up through the normal SpyGuildKOS login sync.
-- Chat diagnostics are off by default. Run `/dfkos debug` to toggle them. Outgoing updates show the recipient. Full lists can span several messages.
+- Chat diagnostics are off by default. Run `/dfkos debug` to toggle them. Direct list sends show one announcement per recipient. Guild-wide list and score sends each show one announcement for all online guild members.
 
 ## License
 

@@ -141,17 +141,31 @@ C_Timer.After = function(delay, callback)
 end
 SlashCmdList.DENSFIXKOS('debug')
 local outputBefore = #output
-local function sendList(distribution, target, batch)
+local function sendBatch(distribution, target, batch)
 	sync:SendCommMessage('SpyGuildKOS', batch, distribution, target, 'BULK')
 	assert(queued.message == batch)
 end
-sendList('GUILD', nil, { op = 'LIST', entries = {} })
-sendList('WHISPER', 'Guild-Mate', { op = 'LIST', tombs = {} })
-sendList('WHISPER', 'Other Player', { op = 'LIST', rules = {} })
+sendBatch('WHISPER', 'Guild Mate', { op = 'LIST', entries = {} })
+sendBatch('WHISPER', 'Guild-Mate', { op = 'LIST', tombs = {} })
+sendBatch('WHISPER', 'Other Player', { op = 'LIST', rules = {} })
 assert(#output == outputBefore + 2)
 assert(output[outputBefore + 1] == '[Guild Mate] LIST (outgoing)')
 assert(output[outputBefore + 2] == '[Other Player] LIST (outgoing)')
 for _, callback in ipairs(nextFrame) do callback() end
-sendList('GUILD', nil, { op = 'LIST', entries = {} })
+sendBatch('WHISPER', 'Guild Mate', { op = 'LIST', entries = {} })
 assert(#output == outputBefore + 3 and lastMessage == '[Guild Mate] LIST (outgoing)')
-originalPrint('PASS: offline whisper, delivery results, and sync test timestamp fallback')
+
+function GetNumGuildMembers() return 2 end
+function GetGuildRosterInfo(index)
+	return index == 1 and 'Guild Mate' or 'Other Player', nil, nil, nil, nil, nil, nil, nil, true
+end
+sendBatch('GUILD', nil, { op = 'LIST', entries = {} })
+sendBatch('GUILD', nil, { op = 'LIST', tombs = {} })
+assert(#output == outputBefore + 4 and lastMessage == 'Sending list to online guild members')
+sendBatch('GUILD', nil, { op = 'SCORES', scores = {} })
+sendBatch('GUILD', nil, { op = 'SCORES', scores = {} })
+assert(#output == outputBefore + 5 and lastMessage == 'Sending scores to online guild members')
+for _, callback in ipairs(nextFrame) do callback() end
+sendBatch('GUILD', nil, { op = 'SCORES', scores = {} })
+assert(#output == outputBefore + 6 and lastMessage == 'Sending scores to online guild members')
+originalPrint('PASS: offline whisper, delivery results, sync test, and outgoing announcements')

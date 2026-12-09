@@ -1,9 +1,9 @@
 local comm = LibStub('AceComm-3.0')
 local serializer = LibStub('AceSerializer-3.0')
-local updateOps = { LIST = true, DELTA = true, GUILDKOS = true, FORGET = true, REASONS = true, SCORES = true }
+local updateOps = { DELTA = true, GUILDKOS = true, FORGET = true, REASONS = true, SCORES = true }
 local whisperErrorWindow = 5
 local recentWhispers = {}
-local outgoingLists = {}
+local outgoingBatches = {}
 local syncSender
 local runSyncTest
 local offlineTests = {}
@@ -99,6 +99,14 @@ local function filterWhisperError(_, _, message)
 	end
 end
 
+local function announceBatch(key, message)
+	-- SpyGuildKOS queues all batches of a list or score update synchronously.
+	if outgoingBatches[key] then return end
+	outgoingBatches[key] = true
+	C_Timer.After(0, function() outgoingBatches[key] = nil end)
+	print(message)
+end
+
 local function sendWhisper(send, sync, channel, message, target, priority, op, callback, callbackArg)
 	if type(target) ~= 'string' or target == '' then
 		return send(sync, channel, message, 'WHISPER', target, priority, callback, callbackArg)
@@ -112,12 +120,9 @@ local function sendWhisper(send, sync, channel, message, target, priority, op, c
 		recentWhispers[key] = now + whisperErrorWindow
 	end
 	remember()
-	if updateOps[op] and (op ~= 'LIST' or not outgoingLists[key]) then
-		if op == 'LIST' then
-			-- SpyGuildKOS queues every batch of a full list synchronously.
-			outgoingLists[key] = true
-			C_Timer.After(0, function() outgoingLists[key] = nil end)
-		end
+	if op == 'LIST' then
+		announceBatch('WHISPER:' .. key, ('[%s] LIST (outgoing)'):format(target))
+	elseif updateOps[op] then
 		print(('[%s] %s (outgoing)'):format(target, op))
 	end
 	return send(sync, channel, message, 'WHISPER', target, priority, function(context, ...)
@@ -288,11 +293,23 @@ local function install()
 				if issecretvalue and issecretvalue(player) then return end
 				if type(player) ~= 'string' then return end
 				local playerKey = whisperKey(player)
+				local guildAnnouncement
+				if op == 'LIST' then
+					guildAnnouncement = 'Sending list to online guild members'
+				elseif op == 'SCORES' then
+					guildAnnouncement = 'Sending scores to online guild members'
+				end
+				local whisperOp = op
+				if guildAnnouncement then whisperOp = nil end
 				for index = 1, GetNumGuildMembers() do
 					local name, _, _, _, _, _, _, _, online = GetGuildRosterInfo(index)
 					if not (issecretvalue and (issecretvalue(name) or issecretvalue(online)))
 						and online and type(name) == 'string' and whisperKey(name) ~= playerKey then
-						sendWhisper(send, self, channel, message, name, priority, op, ...)
+						if guildAnnouncement then
+							announceBatch(op, guildAnnouncement)
+							guildAnnouncement = nil
+						end
+						sendWhisper(send, self, channel, message, name, priority, whisperOp, ...)
 					end
 				end
 			end
