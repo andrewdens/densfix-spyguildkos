@@ -134,4 +134,24 @@ assert(report:find('You: 1 entries, newest unknown.', 1, true))
 SlashCmdList.DENSFIXKOS('test')
 assert(queued.message.op == 'PING')
 expire()
+local nextFrame = {}
+C_Timer.After = function(delay, callback)
+	assert(delay == 0)
+	nextFrame[#nextFrame + 1] = callback
+end
+SlashCmdList.DENSFIXKOS('debug')
+local outputBefore = #output
+local function sendList(distribution, target, batch)
+	sync:SendCommMessage('SpyGuildKOS', batch, distribution, target, 'BULK')
+	assert(queued.message == batch)
+end
+sendList('GUILD', nil, { op = 'LIST', entries = {} })
+sendList('WHISPER', 'Guild-Mate', { op = 'LIST', tombs = {} })
+sendList('WHISPER', 'Other Player', { op = 'LIST', rules = {} })
+assert(#output == outputBefore + 2)
+assert(output[outputBefore + 1] == '[Guild Mate] LIST (outgoing)')
+assert(output[outputBefore + 2] == '[Other Player] LIST (outgoing)')
+for _, callback in ipairs(nextFrame) do callback() end
+sendList('GUILD', nil, { op = 'LIST', entries = {} })
+assert(#output == outputBefore + 3 and lastMessage == '[Guild Mate] LIST (outgoing)')
 originalPrint('PASS: offline whisper, delivery results, and sync test timestamp fallback')

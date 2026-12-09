@@ -3,6 +3,7 @@ local serializer = LibStub('AceSerializer-3.0')
 local updateOps = { LIST = true, DELTA = true, GUILDKOS = true, FORGET = true, REASONS = true, SCORES = true }
 local whisperErrorWindow = 5
 local recentWhispers = {}
+local outgoingLists = {}
 local syncSender
 local runSyncTest
 local offlineTests = {}
@@ -111,7 +112,14 @@ local function sendWhisper(send, sync, channel, message, target, priority, op, c
 		recentWhispers[key] = now + whisperErrorWindow
 	end
 	remember()
-	if updateOps[op] then print(('[%s] %s (outgoing)'):format(target, op)) end
+	if updateOps[op] and (op ~= 'LIST' or not outgoingLists[key]) then
+		if op == 'LIST' then
+			-- SpyGuildKOS queues every batch of a full list synchronously.
+			outgoingLists[key] = true
+			C_Timer.After(0, function() outgoingLists[key] = nil end)
+		end
+		print(('[%s] %s (outgoing)'):format(target, op))
+	end
 	return send(sync, channel, message, 'WHISPER', target, priority, function(context, ...)
 		-- AceComm calls back for each chunk, including chunks delayed by throttling.
 		remember()
